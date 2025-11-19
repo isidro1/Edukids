@@ -1,0 +1,14 @@
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    avoid_print: true
+    prefer_const_constructors: true
+    prefer_const_literals_to_create_immutables: true
+    use_full_hex_values_for_flutter_colors: true
+    unnecessary_null_comparison: true
+    always_specify_types: true
+    avoid_unused_constructor_parameters: true
+    sort_constructors_first: true
+    prefer_final_fields: true
+    avoid_redundant_argument_values: true
