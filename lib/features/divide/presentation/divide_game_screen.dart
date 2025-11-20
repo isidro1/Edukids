@@ -7,6 +7,8 @@ import 'widgets/divide_status_bar.dart';
 import '../../../widgets/numeric_keypad.dart';
 import '../../../widgets/animated_feedback.dart';
 import '../../../widgets/help_dialog.dart';
+import '../../../services/audio_service.dart';
+import '../../../services/feedback_service.dart';
 
 class DivideGameFeatureScreen extends StatefulWidget {
   const DivideGameFeatureScreen({super.key});
@@ -18,8 +20,10 @@ class DivideGameFeatureScreen extends StatefulWidget {
 class _DivideGameFeatureScreenState extends State<DivideGameFeatureScreen>
     with SingleTickerProviderStateMixin {
   final controller = DivideController();
-  final AudioPlayer _audioPlayer = AudioPlayer();
-  bool _muted = false;
+  List<int>? _suggestions;
+  bool _showSuggestions = false;
+  final audio = AudioService.instance;
+  final feedback = FeedbackService.instance;
   bool _missingAssetsNotified = false;
   String _userAnswer = '';
   late AnimationController _feedbackController;
@@ -41,40 +45,11 @@ class _DivideGameFeatureScreenState extends State<DivideGameFeatureScreen>
   @override
   void dispose() {
     _feedbackController.dispose();
-    _audioPlayer.dispose();
     super.dispose();
   }
 
-  Future<void> _playClick() async {
-    if (_muted) return;
-    for (final e in ['mp3', 'wav']) {
-      try {
-        await rootBundle.load('assets/sounds/click.$e');
-        await _audioPlayer.play(AssetSource('sounds/click.$e'));
-        return;
-      } catch (_) {}
-    }
-    if (!_missingAssetsNotified && mounted) {
-      _missingAssetsNotified = true;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No se encontró click.(mp3|wav)')),
-      );
-    }
-  }
-
-  Future<void> _playSfx(String name) async {
-    if (_muted) return;
-    for (final e in ['mp3', 'wav']) {
-      try {
-        await rootBundle.load('assets/sounds/$name.$e');
-        await _audioPlayer.play(AssetSource('sounds/$name.$e'));
-        return;
-      } catch (_) {}
-    }
-  }
-
   void _handleInput(String value) {
-    _playClick();
+    audio.play('click');
     if (controller.locked && value != 'del') return;
     setState(() {
       if (value == 'del') {
@@ -89,26 +64,156 @@ class _DivideGameFeatureScreenState extends State<DivideGameFeatureScreen>
     });
   }
 
+  void _changeDifficulty(int level) {
+    controller.updateDifficulty(level);
+    _userAnswer = '';
+    _isCorrect = null;
+    _suggestions = null;
+    _showSuggestions = false;
+    setState(() {});
+  }
+
+  void _toggleSuggestions() {
+    setState(() {
+      _showSuggestions = !_showSuggestions;
+      if (_showSuggestions) {
+        controller.refreshSuggestions();
+        _suggestions = controller.lastSuggestions;
+      } else {
+        _suggestions = null;
+      }
+    });
+  }
+
+  void _applySuggestion(int v) {
+    setState(() => _userAnswer = v.toString());
+  }
+
+  void _showConfigSheet() {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (_) {
+        final theme = Theme.of(context);
+        return StatefulBuilder(
+          builder: (context, modalSetState) {
+            final labels = ['Fácil', 'Normal', 'Difícil'];
+            final colors = [Colors.green, Colors.orange, Colors.redAccent];
+            Widget difficultyRow() {
+              return Row(
+                children: List.generate(3, (i) {
+                  final selected = controller.difficultyLevel == i;
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: ElevatedButton(
+                        onPressed: () {
+                          _changeDifficulty(i);
+                          modalSetState(() {});
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: selected
+                              ? colors[i]
+                              : colors[i].withOpacity(0.35),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16)),
+                        ),
+                        child: Text(
+                          labels[i],
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: selected ? Colors.white : Colors.white70,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              );
+            }
+
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.tune, color: Colors.blueAccent),
+                    title: Text('Configuración',
+                        style: theme.textTheme.titleMedium),
+                    subtitle: const Text('Selecciona dificultad'),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ),
+                  const Divider(),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child:
+                        Text('Dificultad', style: theme.textTheme.titleSmall),
+                  ),
+                  const SizedBox(height: 8),
+                  difficultyRow(),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        controller.restartSession();
+                        _userAnswer = '';
+                        _isCorrect = null;
+                        _suggestions = null;
+                        _showSuggestions = false;
+                        setState(() {});
+                        Navigator.pop(context);
+                      },
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Reiniciar sesión'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.indigo,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Future<void> _checkAnswer() async {
-    await _playClick();
+    audio.play('click');
     if (_userAnswer.isEmpty) return;
-    final correct = controller.submit(_userAnswer);
-    _isCorrect = correct;
+    final res = controller.submit(_userAnswer);
+    _isCorrect = res;
     _feedbackController.forward(from: 0);
-    if (correct) {
-      _playSfx('correct');
-      HapticFeedback.mediumImpact();
-      Timer(const Duration(seconds: 1), () {
+    if (res == true) {
+      audio.play('correct');
+      feedback.success();
+      Timer(const Duration(milliseconds: 450), () {
         controller.next();
         _userAnswer = '';
         _isCorrect = null;
+        _suggestions = null;
+        _showSuggestions = false;
       });
-    } else {
-      _playSfx('wrong');
-      HapticFeedback.lightImpact();
+    } else if (res == false) {
+      audio.play('wrong');
+      feedback.fail();
       setState(() {
-        _userAnswer = '';
         controller.retry();
+        _userAnswer = '';
         _isCorrect = null;
       });
     }
@@ -185,10 +290,8 @@ class _DivideGameFeatureScreenState extends State<DivideGameFeatureScreen>
         title: const Text('División'),
         actions: [
           IconButton(
-            icon: Icon(
-                _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded),
-            tooltip: _muted ? 'Activar sonido' : 'Silenciar',
-            onPressed: () => setState(() => _muted = !_muted),
+            icon: Icon(audio.isMuted ? Icons.volume_off : Icons.volume_up),
+            onPressed: () => setState(() => audio.setMuted(!audio.isMuted)),
           ),
           IconButton(
             icon: const Icon(Icons.help_outline_rounded),
@@ -196,15 +299,9 @@ class _DivideGameFeatureScreenState extends State<DivideGameFeatureScreen>
             onPressed: _showHelp,
           ),
           IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Nuevo problema',
-            onPressed: () {
-              controller
-                  .next(); // si estaba bloqueado avanza, si no genera de nuevo
-              _userAnswer = '';
-              _isCorrect = null;
-              setState(() {});
-            },
+            icon: const Icon(Icons.tune_rounded),
+            tooltip: 'Configurar',
+            onPressed: _showConfigSheet,
           ),
         ],
       ),
@@ -212,13 +309,89 @@ class _DivideGameFeatureScreenState extends State<DivideGameFeatureScreen>
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.blueAccent.shade100,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Text(
+                          'Dificultad: ${controller.difficultyName()}',
+                          style: const TextStyle(
+                            color: Colors.black87,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(controller.rewardStars().join(),
+                            style: const TextStyle(fontSize: 16)),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: _showConfigSheet,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.blueAccent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 12),
+                  ),
+                  child: const Icon(Icons.tune_rounded, color: Colors.white),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             DivideStatusBar(
               score: controller.score,
               step: controller.score ~/ 5,
+              solved: controller.solved,
+              goal: DivideController.sessionLength,
             ),
-            const SizedBox(height: 24),
-            Text('¿Cuánto es?', style: theme.textTheme.headlineMedium),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('¿Cuánto es?', style: theme.textTheme.headlineMedium),
+                ElevatedButton.icon(
+                  onPressed: _toggleSuggestions,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor:
+                        _showSuggestions ? Colors.orange : Colors.grey.shade600,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                  icon: Icon(
+                    _showSuggestions
+                        ? Icons.lightbulb
+                        : Icons.lightbulb_outline,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                  label: Text(
+                    _showSuggestions ? 'Ocultar' : 'Pistas',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -229,19 +402,59 @@ class _DivideGameFeatureScreenState extends State<DivideGameFeatureScreen>
                 _answerBox(_userAnswer),
               ],
             ),
+            if (_showSuggestions && _suggestions != null) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: _suggestions!.map((v) {
+                  final isSelected = _userAnswer == v.toString();
+                  return GestureDetector(
+                    onTap: () => _applySuggestion(v),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? Colors.orangeAccent.shade100
+                            : Colors.orange.shade50,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: isSelected
+                              ? Colors.orangeAccent
+                              : Colors.orange.shade300,
+                          width: 2,
+                        ),
+                      ),
+                      child: Text(
+                        v.toString(),
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.orange.shade800,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
             const SizedBox(height: 24),
             NumericKeypad(
               onInput: _handleInput,
               onSubmit: _checkAnswer,
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
             AnimatedFeedback(
               isCorrect: _isCorrect,
               animationController: _feedbackController,
             ),
-            const Spacer(),
+            const SizedBox(height: 12),
             Text('Puntuación: ${controller.score}',
                 style: theme.textTheme.headlineMedium),
+            const Spacer(),
           ],
         ),
       ),

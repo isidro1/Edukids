@@ -112,11 +112,17 @@ class MemoryGameController {
   }
 
   void _startPreview() {
-    Timer(const Duration(milliseconds: 1500), () {
+    Timer(previewDuration(), () {
       preview = false;
       allowFlip = true;
       _notify(); // actualizar UI al terminar preview
     });
+  }
+
+  Duration previewDuration() {
+    if (level == 1) return const Duration(milliseconds: 1500);
+    if (level == 2) return const Duration(seconds: 2);
+    return const Duration(seconds: 3);
   }
 
   void _startTimerIfNeeded() {

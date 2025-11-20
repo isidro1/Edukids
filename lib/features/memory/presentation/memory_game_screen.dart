@@ -8,6 +8,8 @@ import 'widgets/memory_leaderboard_sheet.dart';
 import '../../memory/application/memory_game_controller.dart';
 import '../../memory/domain/memory_record.dart';
 import '../../../widgets/help_dialog.dart';
+import '../../../services/audio_service.dart';
+import '../../../services/feedback_service.dart';
 
 class MemoryGameFeatureScreen extends StatefulWidget {
   const MemoryGameFeatureScreen({super.key});
@@ -18,8 +20,8 @@ class MemoryGameFeatureScreen extends StatefulWidget {
 
 class _MemoryGameFeatureScreenState extends State<MemoryGameFeatureScreen> {
   final controller = MemoryGameController();
-  final AudioPlayer _audio = AudioPlayer();
-  bool _muted = false;
+  final audio = AudioService.instance;
+  final feedback = FeedbackService.instance;
   bool _missingAssetsNotified = false;
 
   @override
@@ -33,16 +35,15 @@ class _MemoryGameFeatureScreenState extends State<MemoryGameFeatureScreen> {
 
   @override
   void dispose() {
-    _audio.dispose();
     super.dispose();
   }
 
   Future<void> _playClick() async {
-    if (_muted) return;
+    if (audio.isMuted) return;
     for (final e in ['mp3', 'wav']) {
       try {
         await rootBundle.load('assets/sounds/click.$e');
-        await _audio.play(AssetSource('sounds/click.$e'));
+        await audio.play('click');
         return;
       } catch (_) {}
     }
@@ -53,28 +54,17 @@ class _MemoryGameFeatureScreenState extends State<MemoryGameFeatureScreen> {
     }
   }
 
-  Future<void> _playSfx(String name) async {
-    if (_muted) return;
-    for (final e in ['mp3', 'wav']) {
-      try {
-        await rootBundle.load('assets/sounds/$name.$e');
-        await _audio.play(AssetSource('sounds/$name.$e'));
-        return;
-      } catch (_) {}
-    }
-  }
-
   void _onCardTap(int i) async {
     await _playClick();
     final res = controller.tapCard(i);
     // setState() ya lo hace el listener
     if (res == true) {
-      _playSfx('correct');
-      HapticFeedback.mediumImpact();
+      audio.play('correct');
+      feedback.success();
       if (controller.isFinished()) _onGameFinished();
     } else if (res == false) {
-      _playSfx('wrong');
-      HapticFeedback.lightImpact();
+      audio.play('wrong');
+      feedback.fail();
     }
   }
 
@@ -237,10 +227,11 @@ class _MemoryGameFeatureScreenState extends State<MemoryGameFeatureScreen> {
               tooltip: 'Récords',
               onPressed: _showLeaderboard),
           IconButton(
-            icon: Icon(
-                _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded),
-            tooltip: _muted ? 'Activar sonido' : 'Silenciar',
-            onPressed: () => setState(() => _muted = !_muted),
+            icon: Icon(audio.isMuted
+                ? Icons.volume_off_rounded
+                : Icons.volume_up_rounded),
+            tooltip: audio.isMuted ? 'Activar sonido' : 'Silenciar',
+            onPressed: () => setState(() => audio.setMuted(!audio.isMuted)),
           ),
           IconButton(
               icon: const Icon(Icons.help_outline_rounded),
