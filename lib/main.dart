@@ -9,6 +9,7 @@ import 'screens/divide_screen.dart';
 import 'screens/memory_game_screen.dart';
 import 'screens/calculator_screen.dart';
 import 'screens/logic_challenges_screen.dart';
+import 'screens/fractions_screen.dart';
 
 void main() {
   runApp(const EduKidsApp());
@@ -34,14 +35,17 @@ class EduKidsApp extends StatelessWidget {
           scaffoldBackgroundColor: Colors.white,
           textTheme: const TextTheme(
             bodyMedium: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-            headlineMedium: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+            headlineMedium:
+                TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
           ),
           elevatedButtonTheme: ElevatedButtonThemeData(
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.orangeAccent,
               foregroundColor: Colors.white,
-              textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              textStyle:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
               padding: const EdgeInsets.symmetric(vertical: 16),
               elevation: 6,
             ),
@@ -57,6 +61,7 @@ class EduKidsApp extends StatelessWidget {
           '/memory': (context) => const MemoryGameScreen(),
           '/calculator': (context) => const CalculatorScreen(),
           '/logic': (context) => const LogicChallengesScreen(),
+          '/fractions': (context) => const FractionsScreen(),
         },
       ),
     );

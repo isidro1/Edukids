@@ -92,42 +92,64 @@ class _HomeScreenState extends State<HomeScreen>
   Widget _buildMenuButton({
     required String label,
     required String iconAsset,
-    required IconData fallbackIcon, // nuevo
+    required IconData fallbackIcon,
     required VoidCallback onPressed,
     required Color color,
   }) {
     return ScaleTransition(
-      scale: Tween(begin: 1.0, end: 1.1).animate(
+      scale: Tween(begin: 0.95, end: 1.05).animate(
         CurvedAnimation(parent: _animController, curve: Curves.easeInOut),
       ),
-      child: ElevatedButton(
-        onPressed: onPressed,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: color,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          padding: const EdgeInsets.all(12),
-          elevation: 8,
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _SafeSvg(
-              // usar loader seguro con fallback
-              asset: iconAsset,
-              size: 48,
-              color: Colors.white,
-              fallback: fallbackIcon,
+      child: GestureDetector(
+        onTap: onPressed,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [color.withOpacity(.85), color.withOpacity(.55)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
-            const SizedBox(height: 12),
-            Text(
-              label,
-              style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white),
-            ),
-          ],
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: color.withOpacity(.30),
+                blurRadius: 8,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _SafeSvg(
+                asset: iconAsset,
+                size: 50,
+                color: Colors.white,
+                fallback: fallbackIcon,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Jugar',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white.withOpacity(.85),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -161,6 +183,13 @@ class _HomeScreenState extends State<HomeScreen>
       routeName: '/divide',
       color: Colors.blueAccent,
       materialIcon: Icons.call_split, // aproximado
+    ),
+    _MenuItem(
+      label: 'Fracciones',
+      iconAsset: 'assets/images/icons/fractions.svg',
+      routeName: '/fractions', // se mantiene
+      color: Colors.deepOrange,
+      materialIcon: Icons.pie_chart,
     ),
     _MenuItem(
       label: 'Memoria',
@@ -199,24 +228,70 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(12),
-        child: GridView.count(
-          crossAxisCount: 2,
-          mainAxisSpacing: 16,
-          crossAxisSpacing: 16,
-          children: _menuItems
-              .map(
-                (item) => _buildMenuButton(
-                  label: item.label,
-                  iconAsset: item.iconAsset,
-                  fallbackIcon: item.materialIcon, // nuevo
-                  onPressed: () => Navigator.pushNamed(context, item.routeName),
-                  color: item.color,
-                ),
-              )
-              .toList(),
-        ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.orange.shade50,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.orange.shade200),
+              ),
+              child: Row(
+                children: [
+                  const Text('🧠', style: TextStyle(fontSize: 40)),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Aprende jugando',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.orange.shade800)),
+                        Text(
+                          'Elige una actividad para practicar cálculo, memoria y lógica.',
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: Colors.orange.shade700),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: GridView.count(
+                crossAxisCount: 2,
+                mainAxisSpacing: 16,
+                crossAxisSpacing: 16,
+                children: _menuItems
+                    .map(
+                      (item) => _buildMenuButton(
+                        label: item.label,
+                        iconAsset: item.iconAsset,
+                        fallbackIcon: item.materialIcon,
+                        onPressed: () =>
+                            Navigator.pushNamed(context, item.routeName),
+                        color: item.color,
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
