@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.edukids"
+    namespace = "com.example.default_reyes" // ajusta si es distinto
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
