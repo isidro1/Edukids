@@ -1,51 +1,52 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:flutter/services.dart'; // nuevo para rootBundle
 
 import '../widgets/help_dialog.dart';
+import '../screens/mathematics_category_screen.dart';
+import '../screens/language_category_screen.dart';
+import '../widgets/safe_svg.dart';
 
 // Widget auxiliar: intenta cargar SVG y, si no existe, usa un Icon fallback
-class _SafeSvg extends StatelessWidget {
-  final String asset;
-  final double size;
-  final Color color;
-  final IconData fallback;
-  const _SafeSvg({
-    required this.asset,
-    required this.size,
-    required this.color,
-    required this.fallback,
-  });
-
-  static Future<bool> _exists(String path) async {
-    try {
-      await rootBundle.load(path);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<bool>(
-      future: _exists(asset),
-      builder: (context, snap) {
-        if (snap.connectionState == ConnectionState.done &&
-            (snap.data ?? false)) {
-          return SvgPicture.asset(
-            asset,
-            color: color,
-            colorBlendMode: BlendMode.srcIn,
-            width: size,
-            height: size,
-          );
-        }
-        return Icon(fallback, color: color, size: size);
-      },
-    );
-  }
-}
+// class _SafeSvg extends StatelessWidget {
+//   final String asset;
+//   final double size;
+//   final Color color;
+//   final IconData fallback;
+//   const _SafeSvg({
+//     required this.asset,
+//     required this.size,
+//     required this.color,
+//     required this.fallback,
+//   });
+//
+//   static Future<bool> _exists(String path) async {
+//     try {
+//       await rootBundle.load(path);
+//       return true;
+//     } catch (_) {
+//       return false;
+//     }
+//   }
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return FutureBuilder<bool>(
+//       future: _exists(asset),
+//       builder: (context, snap) {
+//         if (snap.connectionState == ConnectionState.done &&
+//             (snap.data ?? false)) {
+//           return SvgPicture.asset(
+//             asset,
+//             color: color,
+//             colorBlendMode: BlendMode.srcIn,
+//             width: size,
+//             height: size,
+//           );
+//         }
+//         return Icon(fallback, color: color, size: size);
+//       },
+//     );
+//   }
+// }
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -123,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _SafeSvg(
+              SafeSvg(
                 asset: iconAsset,
                 size: 50,
                 color: Colors.white,
@@ -272,22 +273,34 @@ class _HomeScreenState extends State<HomeScreen>
           Expanded(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: GridView.count(
-                crossAxisCount: 2,
-                mainAxisSpacing: 16,
-                crossAxisSpacing: 16,
-                children: _menuItems
-                    .map(
-                      (item) => _buildMenuButton(
-                        label: item.label,
-                        iconAsset: item.iconAsset,
-                        fallbackIcon: item.materialIcon,
-                        onPressed: () =>
-                            Navigator.pushNamed(context, item.routeName),
-                        color: item.color,
+              child: ListView(
+                children: [
+                  _CategoryCard(
+                    emoji: '📘',
+                    title: 'Matemáticas',
+                    description: 'Números, operaciones y lógica divertida.',
+                    colors: [Colors.blue.shade400, Colors.blue.shade200],
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const MathematicsCategoryScreen(),
                       ),
-                    )
-                    .toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _CategoryCard(
+                    emoji: '🗣️',
+                    title: 'Lenguaje',
+                    description: 'Aprende vocales, letras y nuevas palabras.',
+                    colors: [Colors.purple.shade400, Colors.purple.shade200],
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const LanguageCategoryScreen(),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -311,4 +324,74 @@ class _MenuItem {
     required this.color,
     required this.materialIcon,
   });
+}
+
+class _CategoryCard extends StatelessWidget {
+  final String emoji;
+  final String title;
+  final String description;
+  final List<Color> colors;
+  final VoidCallback onTap;
+
+  const _CategoryCard({
+    required this.emoji,
+    required this.title,
+    required this.description,
+    required this.colors,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: colors,
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [
+            BoxShadow(
+              color: colors.first.withOpacity(.30),
+              blurRadius: 8,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Text(emoji, style: const TextStyle(fontSize: 42)),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white)),
+                  const SizedBox(height: 6),
+                  Text(
+                    description,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.white, size: 32),
+          ],
+        ),
+      ),
+    );
+  }
 }
