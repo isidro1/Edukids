@@ -28,6 +28,7 @@ class _FractionAddSubGameScreenState extends State<FractionAddSubGameScreen>
   bool _stepMode = false;
   int _visibleSteps = 1;
   List<int> _packed = [];
+  final ScrollController _scrollCtrl = ScrollController(); // nuevo
 
   @override
   void initState() {
@@ -41,6 +42,7 @@ class _FractionAddSubGameScreenState extends State<FractionAddSubGameScreen>
   @override
   void dispose() {
     _anim.dispose();
+    _scrollCtrl.dispose(); // nuevo
     super.dispose();
   }
 
@@ -110,6 +112,7 @@ class _FractionAddSubGameScreenState extends State<FractionAddSubGameScreen>
       _isCorrect = null;
       _packed = [];
       _showSug = false;
+      enteringNum = true; // asegurar empezar en Numerador
       setState(() {});
     } else {
       audio.play('wrong');
@@ -119,6 +122,7 @@ class _FractionAddSubGameScreenState extends State<FractionAddSubGameScreen>
         _n = '';
         _d = '';
         _isCorrect = null;
+        enteringNum = true; // volver al Numerador al reintentar
       });
     }
   }
@@ -233,6 +237,7 @@ class _FractionAddSubGameScreenState extends State<FractionAddSubGameScreen>
                         _packed = [];
                         _showSug = false;
                         _visibleSteps = 1;
+                        enteringNum = true; // al reiniciar, foco en Numerador
                       });
                       Navigator.pop(context);
                     },
@@ -252,6 +257,19 @@ class _FractionAddSubGameScreenState extends State<FractionAddSubGameScreen>
         });
       },
     );
+  }
+
+  void _nextStep() {
+    setState(() => _visibleSteps++);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollCtrl.hasClients) {
+        _scrollCtrl.animateTo(
+          _scrollCtrl.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   @override
@@ -416,97 +434,99 @@ class _FractionAddSubGameScreenState extends State<FractionAddSubGameScreen>
             ),
             const SizedBox(height: 16),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    if (_showSug && _packed.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: _packed.map((pk) {
-                          final n = pk >> 16;
-                          final d = pk & 0xFFFF;
-                          final sel = _n == '$n' && _d == '$d';
-                          return GestureDetector(
-                            onTap: () => _apply(pk),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: sel
-                                    ? Colors.orangeAccent.shade100
-                                    : Colors.orange.shade50,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                    color: sel
-                                        ? Colors.orangeAccent
-                                        : Colors.orange.shade300,
-                                    width: 2),
-                              ),
-                              child: Text('$n/$d',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.orange.shade800)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (_showSug && _packed.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _packed.map((pk) {
+                        final n = pk >> 16;
+                        final d = pk & 0xFFFF;
+                        final sel = _n == '$n' && _d == '$d';
+                        return GestureDetector(
+                          onTap: () => _apply(pk),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: sel
+                                  ? Colors.orangeAccent.shade100
+                                  : Colors.orange.shade50,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                  color: sel
+                                      ? Colors.orangeAccent
+                                      : Colors.orange.shade300,
+                                  width: 2),
                             ),
-                          );
-                        }).toList(),
-                      ),
-                    ],
-                    if (_stepMode) ...[
-                      const SizedBox(height: 18),
-                      FractionStepsPanel(
-                        steps: controller.explanation,
-                        visible: _visibleSteps.clamp(
-                          1,
-                          controller.explanation.length,
+                            child: Text('$n/$d',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.orange.shade800)),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                  if (_stepMode) ...[
+                    const SizedBox(height: 18),
+                    // SOLO los pasos scrollean; el botón queda fijo abajo de este bloque
+                    Flexible(
+                      child: SingleChildScrollView(
+                        controller: _scrollCtrl,
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: FractionStepsPanel(
+                          steps: controller.explanation,
+                          visible: _visibleSteps.clamp(
+                            1,
+                            controller.explanation.length,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: LinearProgressIndicator(
-                              value: controller.explanation.isEmpty
-                                  ? 0
-                                  : _visibleSteps /
-                                      controller.explanation.length,
-                              minHeight: 8,
-                              backgroundColor: Colors.deepOrange.shade100,
-                              color: Colors.teal,
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: LinearProgressIndicator(
+                            value: controller.explanation.isEmpty
+                                ? 0
+                                : _visibleSteps / controller.explanation.length,
+                            minHeight: 8,
+                            backgroundColor: Colors.deepOrange.shade100,
+                            color: Colors.teal,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        ElevatedButton(
+                          onPressed: controller.explanation.isEmpty
+                              ? null
+                              : (_visibleSteps < controller.explanation.length
+                                  ? _nextStep
+                                  : null),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.teal,
+                            disabledBackgroundColor: Colors.grey,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          ElevatedButton(
-                            onPressed: controller.explanation.isEmpty
-                                ? null
+                          child: Text(
+                            controller.explanation.isEmpty
+                                ? 'Sin pasos'
                                 : (_visibleSteps < controller.explanation.length
-                                    ? () => setState(() => _visibleSteps++)
-                                    : null),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.teal,
-                              disabledBackgroundColor: Colors.grey,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            child: Text(
-                              controller.explanation.isEmpty
-                                  ? 'Sin pasos'
-                                  : (_visibleSteps <
-                                          controller.explanation.length
-                                      ? 'Siguiente paso'
-                                      : 'Completado'),
-                            ),
+                                    ? 'Siguiente paso'
+                                    : 'Completado'),
                           ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ],
-                ),
+                ],
               ),
             ),
             const SizedBox(height: 12),

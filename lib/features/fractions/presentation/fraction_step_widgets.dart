@@ -37,18 +37,17 @@ class _RichLine extends StatelessWidget {
     if (raw.startsWith('CANCEL: ')) {
       return _CancelLine(raw.substring(8));
     }
+    // Aceptar numeradores con +, −, -, ×
     final spans = <InlineSpan>[];
-    final regex = RegExp(r'\b\d+/\d+\b');
+    final regex = RegExp(r'[0-9+×x\-\−]+/[0-9]+');
     int lastIndex = 0;
     for (final m in regex.allMatches(raw)) {
-      // texto antes de la fracción
       if (m.start > lastIndex) {
         spans.add(TextSpan(
           text: raw.substring(lastIndex, m.start),
           style: const TextStyle(fontSize: 14, color: Colors.black87),
         ));
       }
-      // fracción
       final fracText = m.group(0)!;
       final parts = fracText.split('/');
       spans.add(WidgetSpan(
@@ -57,7 +56,6 @@ class _RichLine extends StatelessWidget {
       ));
       lastIndex = m.end;
     }
-    // texto restante
     if (lastIndex < raw.length) {
       spans.add(TextSpan(
         text: raw.substring(lastIndex),

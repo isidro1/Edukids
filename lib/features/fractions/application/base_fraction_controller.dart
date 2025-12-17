@@ -76,13 +76,31 @@ abstract class BaseFractionController {
 
   bool? submit(String numStr, String denStr) {
     if (locked || finished) return null;
-    if (numStr.isEmpty || denStr.isEmpty) return null;
+    if (numStr.isEmpty) return null;
+
     final n = int.tryParse(numStr);
-    final d = int.tryParse(denStr);
-    if (n == null || d == null || d == 0) return null;
-    locked = true;
+    if (n == null) return null;
+
+    // resultado esperado (normalizado)
     final expected = current.result();
-    final correct = expected.n == n && expected.d == d;
+
+    // Permitir dejar el denominador vacío si el resultado es entero (d=1) o cero.
+    int? d = int.tryParse(denStr);
+    if (d == null) {
+      if (expected.d == 1 || expected.n == 0) {
+        d = 1;
+      } else {
+        return null;
+      }
+    }
+    if (d == 0) return null;
+
+    locked = true;
+
+    // Para cero, aceptar cualquier denominador positivo (0/k == 0/1)
+    final denomMatches = expected.n == 0 ? d > 0 : d == expected.d;
+    final correct = (expected.n == n) && denomMatches;
+
     if (correct) {
       solved++;
       score++;
@@ -149,130 +167,327 @@ abstract class BaseFractionController {
     return f.isEmpty ? [n] : f;
   }
 
+  String _singleLine(List<String> parts) => parts.join(' = '); // nuevo
+
   void generateExplanation() {
     explanation = [];
     final p = current;
     final r = p.result();
     final a = p.a;
     final b = p.b;
+
+    bool friendly = difficultyLevel == 0;
+    String op = p.op == FractionOp.add
+        ? '+'
+        : (p.op == FractionOp.sub ? '−' : (p.op == FractionOp.mul ? '×' : '÷'));
+
     switch (p.op) {
       case FractionOp.add:
       case FractionOp.sub:
-        final opTxt = p.op == FractionOp.add ? '+' : '−';
         if (a.d == b.d) {
-          explanation.add(FractionExplanationStep('Denominador igual', [
-            'Se usa denominador ${a.d}',
-            'Operar numeradores: ${a.n} $opTxt ${b.n} = ${p.op == FractionOp.add ? a.n + b.n : a.n - b.n}'
-          ]));
-          explanation.add(FractionExplanationStep(
-              'Resultado', ['Fracción simplificada: ${r.n}/${r.d}']));
-        } else {
-          final int l = _lcm(a.d, b.d);
-          final int fa = l ~/ a.d;
-          final int fb = l ~/ b.d;
-          final int na = a.n * fa;
-          final int nb = b.n * fb;
-          final int raw = p.op == FractionOp.add ? na + nb : na - nb;
-          explanation.add(FractionExplanationStep('Encontrar denominador común',
-              ['Buscamos un número donde caben ${a.d} y ${b.d}: $l']));
-          explanation.add(FractionExplanationStep('Convertir',
-              ['${a.n}/${a.d} = $na/$l', '${b.n}/${b.d} = $nb/$l']));
-          explanation.add(FractionExplanationStep('Operar numeradores', [
-            '${na} ${p.op == FractionOp.add ? '+' : '−'} $nb = $raw',
-            'Fracción previa: $raw/$l'
-          ]));
-
-          final int g = _gcd(raw, l);
-          final String factorsN = _primeFactors(raw).join('×');
-          final String factorsD = _primeFactors(l).join('×');
-          final linesDes = [
-            'Numerador: $raw = $factorsN',
-            'Denominador: $l = $factorsD',
-            if (g > 1)
-              'Número común más grande = $g'
-            else
-              'No hay número común más grande (1)'
-          ];
-          explanation.add(FractionExplanationStep('Descomponer', linesDes));
-          if (g > 1) {
-            explanation.add(FractionExplanationStep('Simplificar', [
-              'Dividir por $g: $raw ÷ $g = ${raw ~/ g}, $l ÷ $g = ${l ~/ g}',
-              'CANCEL: $raw/$l -> ${r.n}/${r.d} (usamos $g)'
-            ]));
+          final rawN = p.op == FractionOp.add ? a.n + b.n : a.n - b.n;
+          if (friendly) {
+            // Mismo denominador (modo infantil)
+            if (rawN == 0) {
+              explanation.add(FractionExplanationStep('Mismo denominador', [
+                'Ambas fracciones tienen el mismo denominador: ${a.d}',
+                'El denominador no cambia; solo operamos los números de arriba.',
+                '${a.n}/${a.d} $op ${b.n}/${b.d}'
+              ]));
+              explanation.add(FractionExplanationStep(
+                  '➖ Restamos', ['${a.n} $op ${b.n} = 0']));
+              explanation
+                  .add(FractionExplanationStep('Resultado', ['0/${a.d} = 0']));
+            } else {
+              final g = _gcd(rawN, a.d);
+              explanation.add(FractionExplanationStep('Mismo denominador', [
+                'Ambas fracciones tienen ${a.d} abajo, no lo cambiamos.',
+                'Usamos ${a.d}'
+              ]));
+              explanation.add(FractionExplanationStep(
+                  op == '+' ? '➕ Sumamos' : '➖ Restamos',
+                  ['${a.n} $op ${b.n} = $rawN']));
+              explanation
+                  .add(FractionExplanationStep('Fracción', ['$rawN/${a.d}']));
+              if (g > 1) {
+                explanation.add(FractionExplanationStep('✂️ Simplificar', [
+                  '$rawN ÷ $g = ${rawN ~/ g}',
+                  '${a.d} ÷ $g = ${a.d ~/ g}',
+                  '✅ ${r.n}/${r.d}'
+                ]));
+              } else {
+                explanation.add(
+                    FractionExplanationStep('✅ Resultado', ['$rawN/${a.d}']));
+              }
+            }
           } else {
-            explanation.add(FractionExplanationStep('Resultado', [
-              'No se puede reducir (g = 1)',
-              'Fracción final: ${r.n}/${r.d}'
+            final gSame = _gcd(rawN, a.d);
+            final factorsN = _primeFactors(rawN).join('×');
+            final factorsD = _primeFactors(a.d).join('×');
+            explanation
+                .add(FractionExplanationStep('Paso 1: Denominador igual', [
+              'Ambas fracciones usan el mismo denominador: ${a.d}',
+              'Operamos numeradores: ${a.n} $op ${b.n} = $rawN'
             ]));
+            explanation.add(FractionExplanationStep(
+                'Paso 2: Fracción obtenida', ['Fracción: $rawN/${a.d}']));
+            explanation.add(FractionExplanationStep('Paso 3: Descomponer', [
+              '$rawN = $factorsN',
+              '${a.d} = $factorsD',
+              gSame > 1
+                  ? 'Número común más grande = $gSame'
+                  : 'No hay número común más grande (1)'
+            ]));
+            if (gSame > 1) {
+              explanation.add(FractionExplanationStep('Paso 4: Simplificar', [
+                '$rawN ÷ $gSame = ${rawN ~/ gSame}',
+                '${a.d} ÷ $gSame = ${a.d ~/ gSame}',
+                'CANCEL: $rawN/${a.d} -> ${r.n}/${r.d} (usamos $gSame)'
+              ]));
+              final sn = rawN ~/ gSame;
+              final sd = a.d ~/ gSame;
+              final last = sd == 1 ? '$sn' : '$sn/$sd';
+              final chain = _singleLine([
+                '${a.n}/${a.d} $op ${b.n}/${b.d}',
+                '${a.n}$op${b.n}/${a.d}',
+                '$rawN/${a.d}',
+                '${rawN}÷$gSame/${a.d}÷$gSame',
+                last
+              ]);
+              explanation
+                  .add(FractionExplanationStep('Cadena completa', [chain]));
+            } else {
+              final last = a.d == 1 ? '$rawN' : '$rawN/${a.d}';
+              final chain = _singleLine([
+                '${a.n}/${a.d} $op ${b.n}/${b.d}',
+                '${a.n}$op${b.n}/${a.d}',
+                last
+              ]);
+              explanation
+                  .add(FractionExplanationStep('Cadena completa', [chain]));
+            }
+          }
+        } else {
+          // Distinto denominador
+          final l = _lcm(a.d, b.d);
+          final fa = l ~/ a.d;
+          final fb = l ~/ b.d;
+          final na = a.n * fa;
+          final nb = b.n * fb;
+          final raw = p.op == FractionOp.add ? na + nb : na - nb;
+          final g = _gcd(raw, l);
+          if (friendly) {
+            explanation.add(FractionExplanationStep('Nuevo denominador común', [
+              'Buscamos un número donde caben ${a.d} y ${b.d}: $l',
+              'Ahora ambos usarán $l como denominador.'
+            ]));
+            explanation.add(FractionExplanationStep('↗️ Convertir',
+                ['${a.n}/${a.d} → $na/$l', '${b.n}/${b.d} → $nb/$l']));
+            explanation.add(FractionExplanationStep(
+                op == '+' ? '➕ Sumar' : '➖ Restar', ['$na $op $nb = $raw']));
+            if (g > 1) {
+              explanation.add(FractionExplanationStep('✂️ Simplificar', [
+                '$raw/$l',
+                'Dividir por $g',
+                '$raw ÷ $g = ${raw ~/ g}',
+                '$l ÷ $g = ${l ~/ g}',
+                '✅ ${r.n}/${r.d}'
+              ]));
+            } else {
+              explanation
+                  .add(FractionExplanationStep('✅ Resultado', ['$raw/$l']));
+            }
+          } else {
+            // Modo detallado (mantener lo existente, pero corregir signo en la cadena)
+            final factorsN = _primeFactors(raw).join('×');
+            final factorsD = _primeFactors(l).join('×');
+            explanation.add(FractionExplanationStep(
+                'Paso 1: Encontrar denominador común',
+                ['Buscamos un número donde caben ${a.d} y ${b.d}: $l']));
+            explanation.add(FractionExplanationStep('Paso 2: Convertir',
+                ['${a.n}/${a.d} → ${na}/$l', '${b.n}/${b.d} → ${nb}/$l']));
+            explanation.add(FractionExplanationStep(
+                'Paso 3: Operar numeradores',
+                ['$na $op $nb = $raw', 'Fracción previa: $raw/$l']));
+            explanation.add(FractionExplanationStep('Paso 4: Descomponer', [
+              '$raw = $factorsN',
+              '$l = $factorsD',
+              g > 1
+                  ? 'Número común más grande = $g'
+                  : 'No hay número común más grande (1)'
+            ]));
+            if (g > 1) {
+              explanation.add(FractionExplanationStep('Paso 5: Simplificar', [
+                '$raw ÷ $g = ${raw ~/ g}',
+                '$l ÷ $g = ${l ~/ g}',
+                'CANCEL: $raw/$l -> ${r.n}/${r.d} (usamos $g)'
+              ]));
+              final sn = raw ~/ g;
+              final sd = l ~/ g;
+              final chain = [
+                '${a.n}/${a.d} $op ${b.n}/${b.d}',
+                '${a.n}×${b.d} ${op == '+' ? '+' : '−'} ${b.n}×${a.d}/${a.d}×${b.d}',
+                '${a.n * b.d} ${op == '+' ? '+' : '−'} ${b.n * a.d}/${a.d * b.d}',
+                '${na} ${op == '+' ? '+' : '−'} ${nb}/$l',
+                '$raw/$l',
+                '${raw}÷$g/${l}÷$g',
+                sd == 1 ? '$sn' : '$sn/$sd'
+              ].join(' = ');
+              explanation
+                  .add(FractionExplanationStep('Cadena completa', [chain]));
+            } else {
+              final last = l == 1 ? '$raw' : '$raw/$l';
+              final chain = [
+                '${a.n}/${a.d} $op ${b.n}/${b.d}',
+                '${a.n}×${b.d} ${op == '+' ? '+' : '−'} ${b.n}×${a.d}/${a.d}×${b.d}',
+                '${a.n * b.d} ${op == '+' ? '+' : '−'} ${b.n * a.d}/${a.d * b.d}',
+                '${na} ${op == '+' ? '+' : '−'} ${nb}/$l',
+                last
+              ].join(' = ');
+              explanation
+                  .add(FractionExplanationStep('Cadena completa', [chain]));
+            }
           }
         }
         break;
       case FractionOp.mul:
-        final int unsN = a.n * b.n;
-        final int unsD = a.d * b.d;
-        final int g = _gcd(unsN, unsD);
-        explanation.add(FractionExplanationStep('Paso 1: Multiplicar',
-            ['${a.n}×${b.n} = $unsN', '${a.d}×${b.d} = $unsD']));
-        explanation.add(FractionExplanationStep(
-            'Paso 2: Fracción obtenida', ['Fracción: $unsN/$unsD']));
-        final String factorsN = _primeFactors(unsN).join('×');
-        final String factorsD = _primeFactors(unsD).join('×');
-        final linesDesMul = [
-          '$unsN = $factorsN',
-          '$unsD = $factorsD',
-          if (g > 1)
-            'Número común más grande = $g'
-          else
-            'No hay número común más grande (1)'
-        ];
-        explanation
-            .add(FractionExplanationStep('Paso 3: Descomponer', linesDesMul));
-        if (g > 1) {
-          explanation.add(FractionExplanationStep('Paso 4: Simplificar', [
-            '$unsN ÷ $g = ${unsN ~/ g}',
-            '$unsD ÷ $g = ${unsD ~/ g}',
-            'CANCEL: $unsN/$unsD -> ${r.n}/${r.d} (usamos $g)'
-          ]));
+        final unsN = a.n * b.n;
+        final unsD = a.d * b.d;
+        final g = _gcd(unsN, unsD);
+        if (friendly) {
+          explanation.add(FractionExplanationStep('✖️ Multiplicar',
+              ['${a.n}×${b.n} = $unsN', '${a.d}×${b.d} = $unsD']));
+          if (g > 1) {
+            explanation.add(FractionExplanationStep('✂️ Simplificar', [
+              '$unsN/$unsD',
+              'Dividir por $g',
+              '$unsN ÷ $g = ${unsN ~/ g}',
+              '$unsD ÷ $g = ${unsD ~/ g}',
+              '✅ ${r.n}/${r.d}'
+            ]));
+          } else {
+            explanation
+                .add(FractionExplanationStep('✅ Resultado', ['$unsN/$unsD']));
+          }
         } else {
-          explanation.add(FractionExplanationStep('Paso 4: Resultado', [
-            'No se puede reducir (g = 1)',
-            'Fracción final: ${r.n}/${r.d}'
+          final unsN = a.n * b.n;
+          final unsD = a.d * b.d;
+          final g = _gcd(unsN, unsD);
+          explanation.add(FractionExplanationStep('Paso 1: Multiplicar',
+              ['${a.n}×${b.n} = $unsN', '${a.d}×${b.d} = $unsD']));
+          explanation.add(FractionExplanationStep(
+              'Paso 2: Fracción obtenida', ['Fracción: $unsN/$unsD']));
+          final factorsN = _primeFactors(unsN).join('×');
+          final factorsD = _primeFactors(unsD).join('×');
+          explanation.add(FractionExplanationStep('Paso 3: Descomponer', [
+            '$unsN = $factorsN',
+            '$unsD = $factorsD',
+            g > 1
+                ? 'Número común más grande = $g'
+                : 'No hay número común más grande (1)'
           ]));
+          if (g > 1) {
+            explanation.add(FractionExplanationStep('Paso 4: Simplificar', [
+              '$unsN ÷ $g = ${unsN ~/ g}',
+              '$unsD ÷ $g = ${unsD ~/ g}',
+              'CANCEL: $unsN/$unsD -> ${r.n}/${r.d} (usamos $g)'
+            ]));
+            final sn = unsN ~/ g;
+            final sd = unsD ~/ g;
+            final last = sd == 1 ? '$sn' : '$sn/$sd';
+            final chain = _singleLine([
+              '${a.n}/${a.d} × ${b.n}/${b.d}',
+              '${a.n}×${b.n}/${a.d}×${b.d}',
+              '$unsN/$unsD',
+              '${unsN}÷$g/${unsD}÷$g',
+              last
+            ]);
+            explanation
+                .add(FractionExplanationStep('Cadena completa', [chain]));
+          } else {
+            final last = unsD == 1 ? '$unsN' : '$unsN/$unsD';
+            final chain = _singleLine([
+              '${a.n}/${a.d} × ${b.n}/${b.d}',
+              '${a.n}×${b.n}/${a.d}×${b.d}',
+              last
+            ]);
+            explanation
+                .add(FractionExplanationStep('Cadena completa', [chain]));
+          }
         }
         break;
       case FractionOp.div:
-        final int unsN = a.n * b.d;
-        final int unsD = a.d * b.n;
-        final int g = _gcd(unsN, unsD);
-        explanation.add(FractionExplanationStep('Paso 1: Invertir divisor',
-            ['${a.n}/${a.d} ÷ ${b.n}/${b.d} = ${a.n}/${a.d} × ${b.d}/${b.n}']));
-        explanation.add(FractionExplanationStep('Paso 2: Multiplicar',
-            ['${a.n}×${b.d} = $unsN', '${a.d}×${b.n} = $unsD']));
-        explanation.add(FractionExplanationStep(
-            'Paso 3: Fracción obtenida', ['Fracción: $unsN/$unsD']));
-        final String factorsN2 = _primeFactors(unsN).join('×');
-        final String factorsD2 = _primeFactors(unsD).join('×');
-        final linesDesDiv = [
-          '$unsN = $factorsN2',
-          '$unsD = $factorsD2',
-          if (g > 1)
-            'Número común más grande = $g'
-          else
-            'No hay número común más grande (1)'
-        ];
-        explanation
-            .add(FractionExplanationStep('Paso 4: Descomponer', linesDesDiv));
-        if (g > 1) {
-          explanation.add(FractionExplanationStep('Paso 5: Simplificar', [
-            '$unsN ÷ $g = ${unsN ~/ g}',
-            '$unsD ÷ $g = ${unsD ~/ g}',
-            'CANCEL: $unsN/$unsD -> ${r.n}/${r.d} (usamos $g)'
+        final unsN2 = a.n * b.d;
+        final unsD2 = a.d * b.n;
+        final g2 = _gcd(unsN2, unsD2);
+        if (friendly) {
+          explanation.add(FractionExplanationStep('🔄 Invertir', [
+            '${a.n}/${a.d} ÷ ${b.n}/${b.d} → ${a.n}/${a.d} × ${b.d}/${b.n}'
           ]));
+          explanation.add(FractionExplanationStep('✖️ Multiplicar',
+              ['${a.n}×${b.d} = $unsN2', '${a.d}×${b.n} = $unsD2']));
+          if (g2 > 1) {
+            explanation.add(FractionExplanationStep('✂️ Simplificar', [
+              '$unsN2/$unsD2',
+              'Dividir por $g2',
+              '$unsN2 ÷ $g2 = ${unsN2 ~/ g2}',
+              '$unsD2 ÷ $g2 = ${unsD2 ~/ g2}',
+              '✅ ${r.n}/${r.d}'
+            ]));
+          } else {
+            explanation
+                .add(FractionExplanationStep('✅ Resultado', ['$unsN2/$unsD2']));
+          }
         } else {
-          explanation.add(FractionExplanationStep('Paso 5: Resultado', [
-            'No se puede reducir (g = 1)',
-            'Fracción final: ${r.n}/${r.d}'
+          final unsN2 = a.n * b.d;
+          final unsD2 = a.d * b.n;
+          final g2 = _gcd(unsN2, unsD2);
+          explanation.add(FractionExplanationStep('Paso 1: Invertir divisor', [
+            '${a.n}/${a.d} ÷ ${b.n}/${b.d} = ${a.n}/${a.d} × ${b.d}/${b.n}'
           ]));
+          explanation.add(FractionExplanationStep('Paso 2: Multiplicar',
+              ['${a.n}×${b.d} = $unsN2', '${a.d}×${b.n} = $unsD2']));
+          explanation.add(FractionExplanationStep(
+              'Paso 3: Fracción obtenida', ['Fracción: $unsN2/$unsD2']));
+          final factorsN2 = _primeFactors(unsN2).join('×');
+          final factorsD2 = _primeFactors(unsD2).join('×');
+          explanation.add(FractionExplanationStep('Paso 4: Descomponer', [
+            '$unsN2 = $factorsN2',
+            '$unsD2 = $factorsD2',
+            g2 > 1
+                ? 'Número común más grande = $g2'
+                : 'No hay número común más grande (1)'
+          ]));
+          if (g2 > 1) {
+            explanation.add(FractionExplanationStep('Paso 5: Simplificar', [
+              '$unsN2 ÷ $g2 = ${unsN2 ~/ g2}',
+              '$unsD2 ÷ $g2 = ${unsD2 ~/ g2}',
+              'CANCEL: $unsN2/$unsD2 -> ${r.n}/${r.d} (usamos $g2)'
+            ]));
+            final sn = unsN2 ~/ g2;
+            final sd = unsD2 ~/ g2;
+            final last = sd == 1 ? '$sn' : '$sn/$sd';
+            final chain = _singleLine([
+              '${a.n}/${a.d} ÷ ${b.n}/${b.d}',
+              '${a.n}/${a.d} × ${b.d}/${b.n}',
+              '${a.n}×${b.d}/${a.d}×${b.n}',
+              '$unsN2/$unsD2',
+              '${unsN2}÷$g2/${unsD2}÷$g2',
+              last
+            ]);
+            explanation
+                .add(FractionExplanationStep('Cadena completa', [chain]));
+          } else {
+            final last = unsD2 == 1 ? '$unsN2' : '$unsN2/$unsD2';
+            final chain = _singleLine([
+              '${a.n}/${a.d} ÷ ${b.n}/${b.d}',
+              '${a.n}/${a.d} × ${b.d}/${b.n}',
+              '${a.n}×${b.d}/${a.d}×${b.n}',
+              last
+            ]);
+            explanation
+                .add(FractionExplanationStep('Cadena completa', [chain]));
+          }
         }
         break;
     }
